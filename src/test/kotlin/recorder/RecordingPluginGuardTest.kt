@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import java.util.concurrent.CompletableFuture
 
 class RecordingPluginGuardTest {
     private class Fixture {
@@ -16,6 +17,9 @@ class RecordingPluginGuardTest {
         var accepted = false
         var saved = true
         var restartCapable = true
+        var automaticDisable = true
+        val manualPrompts = mutableListOf<List<RecordingPlugin>>()
+        var pendingDisable: CompletableFuture<Boolean>? = null
         val guard = RecordingPluginGuard(
             isEnabled = { it in enabled },
             isDisabled = { it in disabledIds },
@@ -23,12 +27,18 @@ class RecordingPluginGuardTest {
             disable = {
                 disabled.add(it)
                 events.add("disable")
-                if (saved) disabledIds.addAll(it.map { plugin -> plugin.id })
-                saved
+                val plugins = it
+                (pendingDisable ?: CompletableFuture.completedFuture(saved)).thenApply { success ->
+                    if (success) disabledIds.addAll(plugins.map { plugin -> plugin.id })
+                    success
+                }
             },
+            supportsAutomaticDisable = { automaticDisable },
+            showManualDisable = { manualPrompts.add(it) },
             canRestart = { restartCapable },
             restart = { events.add("restart") },
-            showError = { errors.add(it) }
+            showError = { errors.add(it) },
+            onUiThread = { it() }
         )
 
         fun canStart(): Boolean = guard.canStart { events.add("save resume preference") }
@@ -141,6 +151,66 @@ class RecordingPluginGuardTest {
         assertTrue(f.disabled.isEmpty())
         assertTrue(f.events.isEmpty())
         assertEquals(1, f.errors.size)
+    }
+
+    @Test
+    fun `older IDEs require manual disabling without requesting an automatic restart`() {
+        val f = Fixture()
+        f.enabled.addAll(RecordingPluginGuard.BLOCKED_PLUGINS.map { it.id })
+        f.automaticDisable = false
+        assertFalse(f.canStart())
+        assertEquals(RecordingPluginGuard.BLOCKED_PLUGINS, f.manualPrompts.single())
+        assertTrue(f.prompts.isEmpty())
+        assertTrue(f.disabled.isEmpty())
+        assertTrue(f.events.isEmpty())
+        f.disabledIds.addAll(f.enabled)
+        assertTrue(f.canStart())
+    }
+
+    @Test
+    fun `permission and disable operation must finish before restarting`() {
+        val f = Fixture()
+        f.enabled.addAll(RecordingPluginGuard.BLOCKED_PLUGINS.map { it.id })
+        f.accepted = true
+        val pending = CompletableFuture<Boolean>()
+        f.pendingDisable = pending
+        assertFalse(f.canStart())
+        assertFalse(f.canStart())
+        assertEquals(1, f.prompts.size)
+        assertEquals(listOf("disable"), f.events)
+        pending.complete(true)
+        assertEquals(listOf("disable", "save resume preference", "restart"), f.events)
+    }
+
+    @Test
+    fun `permission rejection leaves recording stopped and never restarts`() {
+        val f = Fixture()
+        f.enabled.addAll(RecordingPluginGuard.BLOCKED_PLUGINS.map { it.id })
+        f.accepted = true
+        val pending = CompletableFuture<Boolean>()
+        f.pendingDisable = pending
+        assertFalse(f.canStart())
+        pending.completeExceptionally(IllegalStateException("Permission denied"))
+        assertEquals(listOf("disable"), f.events)
+        assertEquals(1, f.errors.size)
+    }
+
+    @Test
+    fun `partial plugin changes stay blocked even if the IDE unloads a plugin before failure`() {
+        val f = Fixture()
+        f.enabled.addAll(RecordingPluginGuard.BLOCKED_PLUGINS.map { it.id })
+        f.accepted = true
+        val pending = CompletableFuture<Boolean>()
+        f.pendingDisable = pending
+        assertFalse(f.canStart())
+        f.disabledIds.add(f.enabled.first())
+        f.enabled.clear()
+        pending.completeExceptionally(IllegalStateException("Second plugin permission denied"))
+        f.accepted = false
+
+        assertFalse(f.canStart())
+        assertEquals(2, f.prompts.size)
+        assertEquals(listOf("disable"), f.events)
     }
 
     @Test
