@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "edu.byu.cs.courseops"
-version = "2026-11-23.2"
+version = "2026-11-30.1"
 
 kotlin {
     jvmToolchain(21)
@@ -45,15 +45,21 @@ intellijPlatform {
 
         changeNotes = """
             <ul>
-              <li>Require Air and Full Line Code Completion to be disabled before recording starts, skipping absent or already disabled plugins</li>
-              <li>Offer a modal Cancel or Disable and Restart choice; keep recording stopped until restart and resume afterward</li>
-              <li>Respect saved disabled plugin state to prevent repeated restart prompts on PyCharm 2026.2</li>
-              <li>Continue disabling and monitoring available inline-completion settings even when Full Line is already disabled, restoring the previous preference when recording stops</li>
-              <li>Silently skip missing inline-completion settings; warn only when an available setting cannot be controlled or verified</li>
+              <li>Replace private plugin-management APIs with supported public APIs</li>
+              <li>On IDEs 2026.3 and newer, request permission before disabling AI plugins and restart only after the changes are applied</li>
+              <li>On IDEs 2025.1 through 2026.2, offer Open Plugins Settings so users can disable conflicting plugins and restart manually before recording</li>
+              <li>Keep already disabled plugins from causing restart loops, and keep recording stopped while plugin changes are pending</li>
+              <li>Continue checking available inline-completion settings periodically and restoring the original preference; silently skip unavailable settings</li>
             </ul>
         """.trimIndent()
     }
     pluginVerification {
+        failureLevel = listOf(
+            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS,
+            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.INTERNAL_API_USAGES,
+            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.MISSING_DEPENDENCIES,
+            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.INVALID_PLUGIN
+        )
         ides {
             recommended()
         }

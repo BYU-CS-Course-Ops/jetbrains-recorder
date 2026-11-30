@@ -1,22 +1,18 @@
 package recorder
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class InlineCompletionSettingsAccessTest {
     class SettingsFixture {
         private var enabled = true
-        private val updates = emptyFlow<Unit>()
 
         fun isCompletionEnabled(): Boolean = enabled
         fun setCompletionEnabled(value: Boolean) { enabled = value }
-        fun getUpdateFlow(): Flow<Unit> = updates
+        fun getUpdateFlow(): Any = error("Internal update flow must not be accessed")
     }
 
     @Test
@@ -41,7 +37,6 @@ class InlineCompletionSettingsAccessTest {
         assertFalse(access.read())
         access.write(true)
         assertTrue(access.read())
-        assertSame(serviceClass.getMethod("getUpdateFlow").invoke(service), access.updates)
     }
 
     @Test

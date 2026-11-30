@@ -1,21 +1,13 @@
 package recorder
 
-import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
-import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.ProjectManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import javax.swing.Timer
 
 /**
@@ -37,7 +29,6 @@ internal class InlineCompletionGuard(
 ) {
     private val logger = Logger.getInstance(InlineCompletionGuard::class.java)
     private var policy: InlineCompletionPolicy? = null
-    private var scope: CoroutineScope? = null
     private var monitoring: AutoCloseable? = null
     private var running = false
     private var warned = false
@@ -81,28 +72,6 @@ internal class InlineCompletionGuard(
             saveOriginal = saveOriginal,
             changed = changed
         )
-        val sessionGeneration = generation
-        // Subscribe before changing the preference; cancellation and generation checks prevent a
-        // delayed notification from a previous recording from affecting a later session.
-        access.updates?.let { updates ->
-            val newScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            scope = newScope
-            newScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    updates.collect {
-                        ApplicationManager.getApplication().invokeLater {
-                            verify(sessionGeneration)
-                        }
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ApplicationManager.getApplication().invokeLater {
-                        reportSessionFailure(e, sessionGeneration)
-                    }
-                }
-            }
-        }
         policy = newPolicy
         newPolicy.start()
     }
@@ -113,15 +82,8 @@ internal class InlineCompletionGuard(
         generation++
         monitoring?.close()
         monitoring = null
-        scope?.cancel()
-        scope = null
         attempt { policy?.stop() }
         policy = null
-    }
-
-    @Synchronized
-    private fun reportSessionFailure(error: Throwable, expectedGeneration: Int) {
-        if (running && generation == expectedGeneration) reportFailure(error)
     }
 
     private fun attempt(action: () -> Unit) {
@@ -178,9 +140,9 @@ internal class InlineCompletionGuard(
 
     companion object {
         private fun findSettings(): InlineCompletionSettingsAccess {
-            val plugin = PluginManagerCore.getPlugin(PluginId.getId("org.jetbrains.completion.full.line"))
-                ?: error("Full Line Code Completion plugin is unavailable")
-            val loader = plugin.pluginClassLoader ?: error("Full Line plugin class loader is unavailable")
+            // The declared optional dependency exposes Full Line's public setting accessors.
+            // Use our own class loader instead of looking up another plugin's private descriptor.
+            val loader = InlineCompletionGuard::class.java.classLoader
             val settingsClass = loader.loadClass(
                 "com.intellij.ml.inline.completion.impl.configuration.MLCompletionSettings"
             )
