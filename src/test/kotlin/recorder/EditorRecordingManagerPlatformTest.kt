@@ -12,6 +12,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.zip.GZIPInputStream
+import java.util.concurrent.CompletableFuture
 
 class EditorRecordingManagerPlatformTest : BasePlatformTestCase() {
     private lateinit var manager: EditorRecordingManager
@@ -43,6 +44,7 @@ class EditorRecordingManagerPlatformTest : BasePlatformTestCase() {
         manager.recordingPluginGuard = RecordingPluginGuard(
             isEnabled = { true },
             isDisabled = { false },
+            supportsAutomaticDisable = { true },
             confirmDisable = {
                 prompts++
                 // A second project startup while the modal pumps events must not open a modal
@@ -67,8 +69,9 @@ class EditorRecordingManagerPlatformTest : BasePlatformTestCase() {
         manager.recordingPluginGuard = RecordingPluginGuard(
             isEnabled = { true },
             isDisabled = { false },
+            supportsAutomaticDisable = { true },
             confirmDisable = { true },
-            disable = { true },
+            disable = { CompletableFuture.completedFuture(true) },
             canRestart = { true },
             restart = {
                 restarts++

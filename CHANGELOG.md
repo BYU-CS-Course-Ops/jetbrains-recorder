@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30.1
+
+- Remove the internal plugin API usages reported by JetBrains Marketplace. Use version-specific public metadata and disabled-state APIs while retaining support for IDEs starting at 2025.1.
+- On IDEs 2026.3 and newer, request JetBrains' plugin-disable permission and wait for the IDE to apply each change before restarting and resuming recording.
+- On IDEs 2025.1 through 2026.2, show a centered modal with Open Plugins Settings and Cancel. Users disable Air and Full Line Code Completion manually when enabled, restart the IDE, and start recording again.
+- Preserve cancellation, already disabled plugin handling, and protection against starting recording while changes or restart are pending.
+- Resolve available public inline-completion setting accessors through the declared optional Full Line dependency; silently skip unavailable settings. Retain periodic enforcement and preference restoration without accessing the internal update-flow property.
+- Fail plugin verification on internal API usage, compatibility problems, missing dependencies, or invalid plugin structure.
+- Update plugin and recorded-event metadata versions to `2026-11-30.1`.
+
 ## 2026-11-23.2
 
 - Check Air (`com.intellij.air`) and Full Line Code Completion (`org.jetbrains.completion.full.line`) before every manual or automatic recording start; absent or disabled plugins do not block recording.
