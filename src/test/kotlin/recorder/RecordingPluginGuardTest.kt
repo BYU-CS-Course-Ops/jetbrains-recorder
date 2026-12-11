@@ -18,7 +18,6 @@ class RecordingPluginGuardTest {
         var saved = true
         var restartCapable = true
         var automaticDisable = true
-        val manualPrompts = mutableListOf<List<RecordingPlugin>>()
         var pendingDisable: CompletableFuture<Boolean>? = null
         val guard = RecordingPluginGuard(
             isEnabled = { it in enabled },
@@ -34,7 +33,6 @@ class RecordingPluginGuardTest {
                 }
             },
             supportsAutomaticDisable = { automaticDisable },
-            showManualDisable = { manualPrompts.add(it) },
             canRestart = { restartCapable },
             restart = { events.add("restart") },
             showError = { errors.add(it) },
@@ -154,17 +152,29 @@ class RecordingPluginGuardTest {
     }
 
     @Test
-    fun `older IDEs require manual disabling without requesting an automatic restart`() {
+    fun `older IDEs allow recording with Full Line still loaded and enabled`() {
         val f = Fixture()
         f.enabled.addAll(RecordingPluginGuard.BLOCKED_PLUGINS.map { it.id })
         f.automaticDisable = false
-        assertFalse(f.canStart())
-        assertEquals(RecordingPluginGuard.BLOCKED_PLUGINS, f.manualPrompts.single())
+        assertTrue(f.canStart())
         assertTrue(f.prompts.isEmpty())
         assertTrue(f.disabled.isEmpty())
         assertTrue(f.events.isEmpty())
+        assertTrue(f.errors.isEmpty())
         f.disabledIds.addAll(f.enabled)
         assertTrue(f.canStart())
+    }
+
+    @Test
+    fun `older fallback does not query plugin state or open any plugin dialogs`() {
+        val guard = RecordingPluginGuard(
+            isEnabled = { error("Legacy recording must not query loaded plugins") },
+            isDisabled = { error("Legacy recording must not query disabled plugins") },
+            confirmDisable = { error("Legacy recording must not prompt to disable plugins") },
+            disable = { error("Legacy recording must not disable plugins") },
+            supportsAutomaticDisable = { false }
+        )
+        assertTrue(guard.canStart { error("Legacy recording must not restart") })
     }
 
     @Test

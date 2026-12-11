@@ -64,6 +64,22 @@ class EditorRecordingManagerPlatformTest : BasePlatformTestCase() {
         assertFalse(manager.state.wasRecording)
     }
 
+    fun testLegacyFallbackStartsRecordingWithoutPluginChecks() {
+        manager.recordingPluginGuard = RecordingPluginGuard(
+            supportsAutomaticDisable = { false },
+            isEnabled = { error("Plugin state must not block legacy recording") },
+            isDisabled = { error("Plugin state must not block legacy recording") },
+            confirmDisable = { error("Legacy recording must not open a plugin modal") }
+        )
+
+        manager.startRecording()
+
+        assertTrue(manager.isRecording())
+        assertTrue(manager.state.wasRecording)
+        manager.stopRecording()
+        assertFalse(manager.isRecording())
+    }
+
     fun testDisableAndRestartPreservesResumeWithoutStartingRecording() {
         var restarts = 0
         manager.recordingPluginGuard = RecordingPluginGuard(
