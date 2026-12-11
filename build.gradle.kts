@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "edu.byu.cs.courseops"
-version = "2026-11-30.1"
+version = "2026-12-11.1"
 
 kotlin {
     jvmToolchain(21)
@@ -45,11 +45,11 @@ intellijPlatform {
 
         changeNotes = """
             <ul>
-              <li>Replace private plugin-management APIs with supported public APIs</li>
-              <li>On IDEs 2026.3 and newer, request permission before disabling AI plugins and restart only after the changes are applied</li>
-              <li>On IDEs 2025.1 through 2026.2, offer Open Plugins Settings so users can disable conflicting plugins and restart manually before recording</li>
-              <li>Keep already disabled plugins from causing restart loops, and keep recording stopped while plugin changes are pending</li>
-              <li>Continue checking available inline-completion settings periodically and restoring the original preference; silently skip unavailable settings</li>
+              <li>On IDEs before 2026.3, allow recording without disabling the Full Line plugin or restarting the IDE</li>
+              <li>Try the appropriate inline-completion setting, disable and verify it before recording, and restore its original value when recording stops</li>
+              <li>Support the older Full Line settings API when the newer boolean accessors are unavailable</li>
+              <li>Continue silently if an older IDE cannot provide, change, verify, or restore its completion setting</li>
+              <li>Preserve the existing permission-based AI plugin disabling, restart, and resume flow on IDEs 2026.3 and newer</li>
             </ul>
         """.trimIndent()
     }

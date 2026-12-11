@@ -61,9 +61,11 @@ class EditorRecordingManager :
     private var originalInlineCompletionEnabled: Boolean? = null
     internal var recordingPluginGuard = RecordingPluginGuard()
     private var checkingRecordingPlugins = false
+    private val usesLegacyCompletionFallback = !PublicPluginApi.supportsAutomaticDisable()
     private val inlineCompletionGuard = InlineCompletionGuard(
         savedOriginal = { originalInlineCompletionEnabled },
         saveOriginal = { originalInlineCompletionEnabled = it },
+        silentFailures = usesLegacyCompletionFallback,
         changed = { change ->
             queueStatusEvent(change.type.eventType, "setting" to "inlineCompletion.enabled", "value" to change.value)
         }
@@ -194,9 +196,12 @@ class EditorRecordingManager :
             }
         }
 
+        // On older IDEs try disabling and reading back the preference before registering the
+        // recording listener. The guard swallows legacy failures so recording can still proceed.
+        if (usesLegacyCompletionFallback) inlineCompletionGuard.start()
         eventMulticaster.addDocumentListener(documentListener, this)
         listener = documentListener
-        inlineCompletionGuard.start()
+        if (!usesLegacyCompletionFallback) inlineCompletionGuard.start()
         recordSnapshotsForOpenFiles()
         notifyRecordingStateChanged(true)
         logger.info("Editor recording started")

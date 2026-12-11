@@ -22,6 +22,7 @@ internal class InlineCompletionGuard(
     private val changed: (SettingChange) -> Unit,
     private val settingsProvider: () -> InlineCompletionSettingsAccess = ::findSettings,
     private val warning: (() -> Unit)? = null,
+    private val silentFailures: Boolean = false,
     private val monitor: (() -> Unit) -> AutoCloseable = { check ->
         val timer = Timer(1000) { check() }.apply { start() }
         AutoCloseable { timer.stop() }
@@ -43,7 +44,7 @@ internal class InlineCompletionGuard(
         verify()
         // Also re-check after plugin initialization/migrations and recover from a transient failure.
         val sessionGeneration = generation
-        monitoring = monitor { verify(sessionGeneration) }
+        monitorOperation { monitoring = monitor { verify(sessionGeneration) } }
     }
 
     @Synchronized
@@ -80,7 +81,7 @@ internal class InlineCompletionGuard(
     fun stop() {
         running = false
         generation++
-        monitoring?.close()
+        monitorOperation { monitoring?.close() }
         monitoring = null
         attempt { policy?.stop() }
         policy = null
@@ -97,6 +98,7 @@ internal class InlineCompletionGuard(
     }
 
     private fun reportFailure(error: Throwable) {
+        if (silentFailures) return
         if (warned) return
         warned = true
         logger.warn("Unable to control or verify inline completion settings", error)
@@ -107,6 +109,10 @@ internal class InlineCompletionGuard(
         // Disposal can invoke this off the EDT; do not create UI on the disposing thread.
         val sessionGeneration = generation
         ApplicationManager.getApplication().invokeLater { showWarning(sessionGeneration) }
+    }
+
+    private fun monitorOperation(action: () -> Unit) {
+        if (silentFailures) attempt(action) else action()
     }
 
     @Synchronized
@@ -143,12 +149,13 @@ internal class InlineCompletionGuard(
             // The declared optional dependency exposes Full Line's public setting accessors.
             // Use our own class loader instead of looking up another plugin's private descriptor.
             val loader = InlineCompletionGuard::class.java.classLoader
-            val settingsClass = loader.loadClass(
-                "com.intellij.ml.inline.completion.impl.configuration.MLCompletionSettings"
-            )
-            val settings = ApplicationManager.getApplication().getService(settingsClass)
-                ?: error("Inline completion settings service is unavailable")
-            return InlineCompletionSettingsAccess(settings)
+            return InlineCompletionSettingsAccess.find(
+                allowLegacy = !PublicPluginApi.supportsAutomaticDisable()
+            ) { className ->
+                val settingsClass = loader.loadClass(className)
+                ApplicationManager.getApplication().getService(settingsClass)
+                    ?: error("Inline completion settings service is unavailable")
+            }
         }
     }
 }

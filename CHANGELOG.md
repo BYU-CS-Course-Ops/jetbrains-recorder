@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-11.1
+
+- Replace the manual plugin-disable requirement with a settings-only fallback on all supported IDE versions before 2026.3, including 2026.2.x, so a non-disableable Full Line plugin no longer prevents recording. No plugin prompt or restart is required on this path.
+- Try to disable and read back the inline-completion setting before registering the recording listener. Leave already disabled settings off, monitor available settings during recording, and restore the original preference on stop.
+- Support the older public `FullLineSettings.settingsState.enable` preference when the newer `MLCompletionSettings` boolean accessors are unavailable, resolving the current state after IDE settings changes.
+- Silently continue on legacy lookup, read, write, verification, monitoring, or restoration failures. Retain a saved original preference after failed restoration so a later session can recover it.
+- Preserve the 2026.3+ Air and Full Line permission prompts, plugin disabling, restart/resume behavior, and warning behavior.
+- Update plugin and recorded-event metadata versions to `2026-12-11.1`.
+
 ## 2026-11-30.1
 
 - Remove the internal plugin API usages reported by JetBrains Marketplace. Use version-specific public metadata and disabled-state APIs while retaining support for IDEs starting at 2025.1.
